@@ -307,7 +307,14 @@ def _get_spatial_operator(geomattr, element, dbtype, nsmap, postgis_geometry_col
     property_name = element.find(util.nspath_eval('ogc:PropertyName', nsmap))
     distance = element.find(util.nspath_eval('ogc:Distance', nsmap))
 
-    distance = 'false' if distance is None else distance.text
+    if distance is None:
+        distance_uom = None
+        distance = 'false'
+    else:
+        # Filter 1.1 uses units; FES 2.0 style clients send uom
+        distance_uom = (distance.attrib.get('units') or
+                        distance.attrib.get('uom'))
+        distance = distance.text
 
     LOGGER.debug('Scanning for spatial property name')
 
@@ -326,6 +333,9 @@ def _get_spatial_operator(geomattr, element, dbtype, nsmap, postgis_geometry_col
     spatial_predicate = etree.QName(element).localname.lower()
 
     LOGGER.debug('Spatial predicate: %s', spatial_predicate)
+
+    # PostGIS: cast to geography so distances are evaluated in metres
+    geog_cast = '::geography' if util.is_metre_units(distance_uom) else ''
 
     if dbtype == 'mysql':  # adjust spatial query for MySQL
         LOGGER.debug('Adjusting spatial query for MySQL')
@@ -351,13 +361,13 @@ def _get_spatial_operator(geomattr, element, dbtype, nsmap, postgis_geometry_col
             spatial_predicate = 'intersects'
 
         if spatial_predicate == 'beyond':
-            spatial_query = "not st_dwithin(st_geomfromtext(%s), \
-            st_geomfromtext('%s'), %f)" % \
-                (geomattr, geometry.wkt, float(distance))
+            spatial_query = "not st_dwithin(st_geomfromtext(%s)%s, \
+            st_geomfromtext('%s')%s, %f)" % \
+                (geomattr, geog_cast, geometry.wkt, geog_cast, float(distance))
         elif spatial_predicate == 'dwithin':
-            spatial_query = "st_dwithin(st_geomfromtext(%s), \
-            st_geomfromtext('%s'), %f)" % \
-                (geomattr, geometry.wkt, float(distance))
+            spatial_query = "st_dwithin(st_geomfromtext(%s)%s, \
+            st_geomfromtext('%s')%s, %f)" % \
+                (geomattr, geog_cast, geometry.wkt, geog_cast, float(distance))
         else:
             spatial_query = "st_%s(st_geomfromtext(%s), \
             st_geomfromtext('%s'))" % \
@@ -369,13 +379,15 @@ def _get_spatial_operator(geomattr, element, dbtype, nsmap, postgis_geometry_col
             spatial_predicate = 'intersects'
 
         if spatial_predicate == 'beyond':
-            spatial_query = "not st_dwithin(%s, \
-            st_geomfromtext('%s',4326), %f)" % \
-                (postgis_geometry_column, geometry.wkt, float(distance))
+            spatial_query = "not st_dwithin(%s%s, \
+            st_geomfromtext('%s',4326)%s, %f)" % \
+                (postgis_geometry_column, geog_cast, geometry.wkt, geog_cast,
+                 float(distance))
         elif spatial_predicate == 'dwithin':
-            spatial_query = "st_dwithin(%s, \
-            st_geomfromtext('%s',4326), %f)" % \
-                (postgis_geometry_column, geometry.wkt, float(distance))
+            spatial_query = "st_dwithin(%s%s, \
+            st_geomfromtext('%s',4326)%s, %f)" % \
+                (postgis_geometry_column, geog_cast, geometry.wkt, geog_cast,
+                 float(distance))
         else:
             spatial_query = "st_%s(%s, \
             st_geomfromtext('%s',4326))" % \
