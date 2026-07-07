@@ -559,6 +559,16 @@ def str2bool(value: typing.Union[bool, str]) -> bool:
     return value2
 
 
+#: unit of measure spellings denoting metres: common names,
+#: EPSG UOM code 9001 URN, OGC metre URN and URI
+UOM_METRE = frozenset([
+    'm', 'metre', 'metres', 'meter', 'meters',
+    'urn:ogc:def:uom:epsg::9001',
+    'urn:ogc:def:uom:ogc:1.0:metre',
+    'http://www.opengis.net/def/uom/ogc/1.0/metre'
+])
+
+
 def is_metre_units(uom: typing.Optional[str]) -> bool:
     """
     helper function to detect whether a distance unit of measure
@@ -570,14 +580,7 @@ def is_metre_units(uom: typing.Optional[str]) -> bool:
     :returns: `bool` of whether the unit of measure is metres
     """
 
-    if uom is None:
-        return False
-
-    return uom.strip().lower() in (
-        'm', 'metre', 'metres', 'meter', 'meters',
-        'urn:ogc:def:uom:epsg::9001',
-        'urn:ogc:def:uom:ogc:1.0:metre',
-        'http://www.opengis.net/def/uom/ogc/1.0/metre')
+    return uom is not None and uom.strip().lower() in UOM_METRE
 
 
 def remove_url_auth(url: str) -> str:
